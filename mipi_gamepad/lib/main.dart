@@ -1,12 +1,19 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:permission_handler/permission_handler.dart';
+import 'package:google_mobile_ads/google_mobile_ads.dart';
 import 'features/home/home_screen.dart';
+import 'services/ads_service.dart';
 import 'services/bluetooth_manager.dart';
 import 'utils/constants.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  // Initialize AdMob / Google Mobile Ads.
+  await MobileAds.instance.initialize();
+  // Preload interstitial early.
+  AdsService.instance.preloadInterstitial();
   
   // Request permissions
   await [
@@ -39,7 +46,6 @@ class MainApp extends StatelessWidget {
             primary: AppColors.accent,
             secondary: AppColors.accent,
             surface: AppColors.surface,
-            background: AppColors.background,
           ),
           useMaterial3: true,
         ),

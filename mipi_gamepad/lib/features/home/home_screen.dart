@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../calibration_screen/calibration_screen.dart';
 import '../../services/bluetooth_manager.dart';
+import '../../services/ads_service.dart';
 import '../../widgets/custom_joystick.dart';
 import 'widgets/bluetooth_connection_dialog.dart';
 import 'widgets/code_info_dialog.dart';
@@ -31,13 +32,65 @@ class _HomeScreenState extends State<HomeScreen> {
   late final _RateLimitedSender<(double, double)> _leftJoySender;
   late final _RateLimitedSender<(double, double)> _rightJoySender;
 
+  BluetoothManager? _manager;
+  bool _wasConnected = false;
+
   @override
   void initState() {
     super.initState();
-    _leftThrottleSender = _RateLimitedSender<double>(onSend: _sendLeftThrottle);
-    _rightThrottleSender = _RateLimitedSender<double>(onSend: _sendRightThrottle);
-    _leftJoySender = _RateLimitedSender<(double, double)>(onSend: _sendLeftJoy);
-    _rightJoySender = _RateLimitedSender<(double, double)>(onSend: _sendRightJoy);
+
+    // Provider is available (HomeScreen is under MultiProvider in main).
+    _manager = context.read<BluetoothManager>();
+    _wasConnected = _manager!.isConnected;
+    _manager!.addListener(_onManagerChanged);
+
+    Duration analogInterval() {
+      final mode = _manager?.mode;
+      return mode == BluetoothMode.classic
+          ? const Duration(milliseconds: 200)
+          : const Duration(milliseconds: 50);
+    }
+
+    bool sameAnalogDouble(double a, double b) {
+      // For Classic, compare by quantized value (-100..100) to avoid sending
+      // many packets that end up identical after encoding.
+      if (_manager?.mode == BluetoothMode.classic) {
+        return (a * 100).round().clamp(-100, 100) == (b * 100).round().clamp(-100, 100);
+      }
+      return a == b;
+    }
+
+    bool sameAnalogPair((double, double) a, (double, double) b) {
+      if (_manager?.mode == BluetoothMode.classic) {
+        final ax = (a.$1 * 100).round().clamp(-100, 100);
+        final ay = (a.$2 * 100).round().clamp(-100, 100);
+        final bx = (b.$1 * 100).round().clamp(-100, 100);
+        final by = (b.$2 * 100).round().clamp(-100, 100);
+        return ax == bx && ay == by;
+      }
+      return a == b;
+    }
+
+    _leftThrottleSender = _RateLimitedSender<double>(
+      onSend: _sendLeftThrottle,
+      minIntervalProvider: analogInterval,
+      equals: sameAnalogDouble,
+    );
+    _rightThrottleSender = _RateLimitedSender<double>(
+      onSend: _sendRightThrottle,
+      minIntervalProvider: analogInterval,
+      equals: sameAnalogDouble,
+    );
+    _leftJoySender = _RateLimitedSender<(double, double)>(
+      onSend: _sendLeftJoy,
+      minIntervalProvider: analogInterval,
+      equals: sameAnalogPair,
+    );
+    _rightJoySender = _RateLimitedSender<(double, double)>(
+      onSend: _sendRightJoy,
+      minIntervalProvider: analogInterval,
+      equals: sameAnalogPair,
+    );
     SystemChrome.setPreferredOrientations([
       DeviceOrientation.landscapeLeft,
       DeviceOrientation.landscapeRight,
@@ -45,8 +98,21 @@ class _HomeScreenState extends State<HomeScreen> {
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
   }
 
+  void _onManagerChanged() {
+    final manager = _manager;
+    if (manager == null) return;
+    final isConnectedNow = manager.isConnected;
+
+    // Show only on transition to connected.
+    if (!_wasConnected && isConnectedNow) {
+      AdsService.instance.showInterstitialIfAvailable();
+    }
+    _wasConnected = isConnectedNow;
+  }
+
   @override
   void dispose() {
+    _manager?.removeListener(_onManagerChanged);
     _leftThrottleSender.dispose();
     _rightThrottleSender.dispose();
     _leftJoySender.dispose();
@@ -190,20 +256,20 @@ class _HomeScreenState extends State<HomeScreen> {
       manager.sendIsRunningCommand(true);
 
       // Push current control values once
-      manager.sendClassicAnalog('T', _throttleValue, force: true);
-      manager.sendClassicAnalog('R', _turnValue, force: true);
-      manager.sendClassicAnalog('X', _leftJoystickX, force: true);
-      manager.sendClassicAnalog('Y', _leftJoystickY, force: true);
-      manager.sendClassicAnalog('Z', _rightJoystickX, force: true);
-      manager.sendClassicAnalog('W', _rightJoystickY, force: true);
+      manager.sendClassicAnalog('T', _throttleValue);
+      manager.sendClassicAnalog('R', _turnValue);
+      manager.sendClassicAnalog('X', _leftJoystickX);
+      manager.sendClassicAnalog('Y', _leftJoystickY);
+      manager.sendClassicAnalog('Z', _rightJoystickX);
+      manager.sendClassicAnalog('W', _rightJoystickY);
     } else {
       // Send neutral controls then disable
-      manager.sendClassicAnalog('T', 0.0, force: true);
-      manager.sendClassicAnalog('R', 0.0, force: true);
-      manager.sendClassicAnalog('X', 0.0, force: true);
-      manager.sendClassicAnalog('Y', 0.0, force: true);
-      manager.sendClassicAnalog('Z', 0.0, force: true);
-      manager.sendClassicAnalog('W', 0.0, force: true);
+      manager.sendClassicAnalog('T', 0.0);
+      manager.sendClassicAnalog('R', 0.0);
+      manager.sendClassicAnalog('X', 0.0);
+      manager.sendClassicAnalog('Y', 0.0);
+      manager.sendClassicAnalog('Z', 0.0);
+      manager.sendClassicAnalog('W', 0.0);
       manager.sendClassicToggle('M', false);
       manager.sendIsRunningCommand(false);
       _resetControlValues();
@@ -256,8 +322,6 @@ class _HomeScreenState extends State<HomeScreen> {
     final manager = context.read<BluetoothManager>();
     if (manager.mode == BluetoothMode.classic) {
       manager.sendClassicToggle('V', _voiceCommandEnabled);
-    } else {
-      manager.sendData("ACTION:VOICE:${_voiceCommandEnabled ? 'ON' : 'OFF'}\n");
     }
   }
 
@@ -265,14 +329,12 @@ class _HomeScreenState extends State<HomeScreen> {
     setState(() {
       _isStanding = !_isStanding;
     });
-        final manager = context.read<BluetoothManager>();
+    final manager = context.read<BluetoothManager>();
 
-    manager.sendActionCommand( _isStanding ? RobotActionCodes.standUp : RobotActionCodes.sitDown);
+    manager.sendActionCommand(_isStanding ? RobotActionCodes.standUp : RobotActionCodes.sitDown);
     if (manager.mode == BluetoothMode.classic) {
       // Pose toggle: P/p (Stand/Sit)
       manager.sendClassicToggle('P', _isStanding);
-    } else if (manager.mode != BluetoothMode.ble) {
-      manager.sendData("ACTION:${_isStanding ? 'STAND' : 'SIT'}\n");
     }
   }
 }
@@ -280,27 +342,39 @@ class _HomeScreenState extends State<HomeScreen> {
 class _RateLimitedSender<T> {
   _RateLimitedSender({
     required this.onSend,
+    this.minIntervalProvider,
+    this.equals,
   }) : minInterval = const Duration(milliseconds: 50);
 
   final void Function(T value) onSend;
   final Duration minInterval;
+  final Duration Function()? minIntervalProvider;
+  final bool Function(T a, T b)? equals;
 
   DateTime? _lastSent;
   Timer? _pendingTimer;
   T? _pendingValue;
   T? _lastSentValue;
 
+  Duration get _effectiveInterval => minIntervalProvider?.call() ?? minInterval;
+
+  bool _isSame(T a, T b) {
+    final cmp = equals;
+    return cmp != null ? cmp(a, b) : a == b;
+  }
+
   void update(T value) {
-    if (_pendingValue == null && _lastSentValue != null && value == _lastSentValue) {
+    if (_pendingValue == null && _lastSentValue != null && _isSame(value, _lastSentValue as T)) {
       return;
     }
 
     final now = DateTime.now();
-    final elapsed = _lastSent == null ? minInterval : now.difference(_lastSent!);
-    if (_lastSent == null || elapsed >= minInterval) {
+    final interval = _effectiveInterval;
+    final elapsed = _lastSent == null ? interval : now.difference(_lastSent!);
+    if (_lastSent == null || elapsed >= interval) {
       _dispatch(value);
     } else {
-      final delay = minInterval - elapsed;
+      final delay = interval - elapsed;
       _pendingValue = value;
       _pendingTimer?.cancel();
       _pendingTimer = Timer(delay, () {
@@ -320,8 +394,7 @@ class _RateLimitedSender<T> {
     _pendingTimer = null;
     _pendingValue = null;
 
-    if (!force && _lastSentValue != null && value == _lastSentValue) {
-      _lastSent = DateTime.now();
+    if (!force && _lastSentValue != null && _isSame(value, _lastSentValue as T)) {
       return;
     }
 

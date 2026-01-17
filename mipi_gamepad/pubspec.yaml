@@ -12,6 +12,7 @@ dependencies:
   flutter_blue_plus: 1.34.5
   flutter_bluetooth_serial_plus: ^0.5.1
   flutter_joystick: ^0.2.2
+  google_mobile_ads: ^5.2.0
   permission_handler: ^12.0.1
   provider: ^6.1.5+1
   shared_preferences: ^2.5.3

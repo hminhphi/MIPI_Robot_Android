@@ -1,4 +1,3 @@
-import 'dart:ui';
 import 'package:flutter/material.dart';
 import '../../../utils/constants.dart';
 import '../../../widgets/custom_joystick.dart';
@@ -142,16 +141,16 @@ class HomeView extends StatelessWidget {
                   width: 32,
                   height: 32,
                   decoration: BoxDecoration(
-                    color: AppColors.surface.withOpacity(0.5),
+                    color: AppColors.surface.withValues(alpha: 0.5),
                     borderRadius: BorderRadius.circular(8),
                     border: Border.all(
-                      color: AppColors.textSecondary.withOpacity(0.2),
+                      color: AppColors.textSecondary.withValues(alpha: 0.2),
                       width: 1,
                     ),
                   ),
                   child: Icon(
                     Icons.code,
-                    color: AppColors.textSecondary.withOpacity(0.6),
+                    color: AppColors.textSecondary.withValues(alpha: 0.6),
                     size: 16,
                   ),
                 ),
@@ -174,12 +173,12 @@ class HomeView extends StatelessWidget {
           decoration: AppStyles.controlContainerDecoration().copyWith(
             borderRadius: BorderRadius.circular(35),
             border: Border.all(
-              color: Colors.orange.withOpacity(0.6),
+              color: Colors.orange.withValues(alpha: 0.6),
               width: 2,
             ),
             boxShadow: [
               BoxShadow(
-                color: Colors.orange.withOpacity(0.3),
+                color: Colors.orange.withValues(alpha: 0.3),
                 blurRadius: 15,
                 spreadRadius: 2,
               ),
@@ -255,13 +254,11 @@ class HomeView extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 _buildActionButton(
-                  icon: Icons.arrow_upward,
                   color: Colors.orange,
                   onTap: onJump,
                 ),
                 const SizedBox(width: 16),
                 _buildActionButton(
-                  icon: state.voiceCommandEnabled ? Icons.mic : Icons.mic_off,
                   color: state.voiceCommandEnabled ? Colors.blue : Colors.grey,
                   onTap: onVoiceToggle,
                   active: state.voiceCommandEnabled,
@@ -270,7 +267,6 @@ class HomeView extends StatelessWidget {
             ),
             const SizedBox(height: 12),
             _buildActionButton(
-              icon: state.isStanding ? Icons.airline_seat_recline_normal : Icons.accessibility_new,
               color: Colors.purple,
               onTap: onStandSitToggle,
             ),
@@ -281,7 +277,6 @@ class HomeView extends StatelessWidget {
   }
 
   Widget _buildActionButton({
-    required IconData icon,
     required Color color,
     required VoidCallback onTap,
     bool active = false,
@@ -294,18 +289,18 @@ class HomeView extends StatelessWidget {
         height: size,
         decoration: AppStyles.neumorphicDecoration(
           // Use fill color only (no icon). Active state increases opacity.
-          color: color.withOpacity(active ? 0.85 : 0.45),
+          color: color.withValues(alpha: active ? 0.85 : 0.45),
           borderRadius: size / 2,
           pressed: true,
         ).copyWith(
           border: Border.all(
-            color: color.withOpacity(active ? 0.9 : 0.6),
+            color: color.withValues(alpha: active ? 0.9 : 0.6),
             width: 1.5,
           ),
           boxShadow: active
               ? [
                   BoxShadow(
-                    color: color.withOpacity(0.4),
+                    color: color.withValues(alpha: 0.4),
                     blurRadius: 10,
                     spreadRadius: 1,
                   ),

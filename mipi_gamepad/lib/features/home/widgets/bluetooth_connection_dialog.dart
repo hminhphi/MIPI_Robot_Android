@@ -41,9 +41,9 @@ class _BluetoothConnectionDialogState extends State<BluetoothConnectionDialog> {
                 children: [
                   Expanded(
                     child: GestureDetector(
-                      onTap: () {
-                        manager.setMode(BluetoothMode.ble);
-                        manager.startScan();
+                      onTap: () async {
+                        await manager.setMode(BluetoothMode.ble);
+                        await manager.startScan();
                       },
                       child: Container(
                         padding: const EdgeInsets.symmetric(vertical: 8),
@@ -71,9 +71,9 @@ class _BluetoothConnectionDialogState extends State<BluetoothConnectionDialog> {
                   const SizedBox(width: 8),
                   Expanded(
                     child: GestureDetector(
-                      onTap: () {
-                        manager.setMode(BluetoothMode.classic);
-                        manager.startScan();
+                      onTap: () async {
+                        await manager.setMode(BluetoothMode.classic);
+                        await manager.startScan();
                       },
                       child: Container(
                         padding: const EdgeInsets.symmetric(vertical: 8),
@@ -183,7 +183,7 @@ class _BluetoothConnectionDialogState extends State<BluetoothConnectionDialog> {
                 margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                 decoration: BoxDecoration(
-                  color: Colors.green.withOpacity(0.1),
+                  color: Colors.green.withValues(alpha: 0.1),
                   borderRadius: BorderRadius.circular(8),
                   border: Border.all(color: Colors.green, width: 1),
                 ),
@@ -331,7 +331,7 @@ class _BluetoothConnectionDialogState extends State<BluetoothConnectionDialog> {
         width: 40,
         height: 40,
         decoration: BoxDecoration(
-          color: AppColors.accent.withOpacity(0.1),
+          color: AppColors.accent.withValues(alpha: 0.1),
           borderRadius: BorderRadius.circular(8),
         ),
         child: const Icon(Icons.bluetooth, color: AppColors.accent),

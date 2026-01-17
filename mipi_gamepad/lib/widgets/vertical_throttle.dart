@@ -77,7 +77,7 @@ class _VerticalThrottleState extends State<VerticalThrottle> {
                   child: Container(
                     width: 6,
                     height: height - 40,
-                    color: AppColors.shadowDark.withOpacity(0.5),
+                    color: AppColors.shadowDark.withValues(alpha: 0.5),
                   ),
                 ),
                 // Thumb

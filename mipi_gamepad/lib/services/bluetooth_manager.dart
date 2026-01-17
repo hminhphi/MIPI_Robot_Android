@@ -43,6 +43,7 @@ class BluetoothManager extends ChangeNotifier {
   final Map<String, ble.BluetoothCharacteristic> _bleCharacteristics = {};
   List<ble.ScanResult> _bleScanResults = [];
   StreamSubscription? _bleScanSubscription;
+  StreamSubscription<bool>? _bleIsScanningSubscription;
   StreamSubscription? _bleConnectionSubscription;
   StreamSubscription? _isRunningSubscription;
 
@@ -51,8 +52,9 @@ class BluetoothManager extends ChangeNotifier {
 
   // Classic
   classic.BluetoothConnection? _classicConnection;
-  List<classic.BluetoothDiscoveryResult> _classicScanResults = [];
+  final List<classic.BluetoothDiscoveryResult> _classicScanResults = [];
   StreamSubscription? _classicScanSubscription;
+  StreamSubscription? _classicInputSubscription;
 
   // Getters
   BluetoothMode get mode => _mode;
@@ -67,14 +69,49 @@ class BluetoothManager extends ChangeNotifier {
     return null;
   }
 
-  void setMode(BluetoothMode mode) {
-    disconnect();
+  Future<void> setMode(BluetoothMode mode) async {
+    await disconnect();
     _mode = mode;
     notifyListeners();
   }
 
+  static const String _btBaseUuidSuffix = '-0000-1000-8000-00805f9b34fb';
+
+  String? _tryExtract16BitUuid(String fullLower) {
+    // Common BLE base UUID format: 0000xxxx-0000-1000-8000-00805f9b34fb
+    if (fullLower.length == 36 && fullLower.endsWith(_btBaseUuidSuffix) && fullLower.startsWith('0000')) {
+      return fullLower.substring(4, 8);
+    }
+    return null;
+  }
+
+  ble.BluetoothCharacteristic? _getBleCharacteristic(String uuid) {
+    final key = uuid.toLowerCase();
+    final direct = _bleCharacteristics[key];
+    if (direct != null) return direct;
+
+    if (key.length == 4) {
+      final expanded = '0000$key$_btBaseUuidSuffix';
+      return _bleCharacteristics[expanded];
+    }
+
+    final short = _tryExtract16BitUuid(key);
+    if (short != null) {
+      return _bleCharacteristics[short] ?? _bleCharacteristics[key];
+    }
+    return null;
+  }
+
   Future<void> startScan() async {
     if (_connectionState == AppConnectionState.scanning) return;
+
+    // Avoid accumulating duplicate scan subscriptions.
+    await _bleScanSubscription?.cancel();
+    _bleScanSubscription = null;
+    await _bleIsScanningSubscription?.cancel();
+    _bleIsScanningSubscription = null;
+    await _classicScanSubscription?.cancel();
+    _classicScanSubscription = null;
 
     _connectionState = AppConnectionState.scanning;
     notifyListeners();
@@ -91,7 +128,7 @@ class BluetoothManager extends ChangeNotifier {
         });
 
         // Listen for scan stop
-        ble.FlutterBluePlus.isScanning.listen((isScanning) {
+        _bleIsScanningSubscription = ble.FlutterBluePlus.isScanning.listen((isScanning) {
           if (!isScanning && _connectionState == AppConnectionState.scanning) {
              _connectionState = AppConnectionState.disconnected;
              notifyListeners();
@@ -131,13 +168,21 @@ class BluetoothManager extends ChangeNotifier {
   }
 
   Future<void> stopScan() async {
-    if (_mode == BluetoothMode.ble) {
+    // Stop both types defensively; mode may change while disconnecting.
+    try {
       await ble.FlutterBluePlus.stopScan();
-      _bleScanSubscription?.cancel();
-    } else if (_mode == BluetoothMode.classic) {
+    } catch (_) {}
+    await _bleScanSubscription?.cancel();
+    _bleScanSubscription = null;
+    await _bleIsScanningSubscription?.cancel();
+    _bleIsScanningSubscription = null;
+
+    try {
       await classic.FlutterBluetoothSerial.instance.cancelDiscovery();
-      _classicScanSubscription?.cancel();
-    }
+    } catch (_) {}
+    await _classicScanSubscription?.cancel();
+    _classicScanSubscription = null;
+
     if (_connectionState == AppConnectionState.scanning) {
       _connectionState = AppConnectionState.disconnected;
       notifyListeners();
@@ -171,6 +216,10 @@ class BluetoothManager extends ChangeNotifier {
             _writeCharacteristic = characteristic;
           }
           _bleCharacteristics[charUuid] = characteristic;
+          final short = _tryExtract16BitUuid(charUuid);
+          if (short != null) {
+            _bleCharacteristics[short] = characteristic;
+          }
         }
       }
       
@@ -201,9 +250,23 @@ class BluetoothManager extends ChangeNotifier {
       _connectionState = AppConnectionState.connected;
       
       // Listen for disconnection
-      _classicConnection!.input!.listen(null).onDone(() {
-        disconnect();
-      });
+      _classicInputSubscription?.cancel();
+      _classicInputSubscription = null;
+      final input = _classicConnection?.input;
+      if (input != null) {
+        _classicInputSubscription = input.listen(
+          (_) {},
+          onDone: () {
+            disconnect();
+          },
+          onError: (_) {
+            disconnect();
+          },
+          cancelOnError: true,
+        );
+      } else {
+        debugPrint('Classic input stream is null; cannot listen for disconnect.');
+      }
       
       notifyListeners();
     } catch (e) {
@@ -213,6 +276,7 @@ class BluetoothManager extends ChangeNotifier {
   }
 
   Future<void> disconnect() async {
+    await stopScan();
     _isRunningSubscription?.cancel();
     _isRunningSubscription = null;
     _updateRunningState(false, notify: false);
@@ -225,6 +289,8 @@ class BluetoothManager extends ChangeNotifier {
       _writeCharacteristic = null;
       _bleCharacteristics.clear();
     } else if (_mode == BluetoothMode.classic) {
+      _classicInputSubscription?.cancel();
+      _classicInputSubscription = null;
       if (_classicConnection != null) {
         await _classicConnection!.close();
         _classicConnection = null;
@@ -282,16 +348,16 @@ class BluetoothManager extends ChangeNotifier {
 
   Future<void> sendClassicAnalog(
     String codeUpper,
-    double normalized, {
-    bool force = false,
-  }) async {
+    double normalized,
+  ) async {
     if (_mode != BluetoothMode.classic) return;
-    if (!force && !_isRunning) return;
     if (codeUpper.isEmpty) return;
+
+    final key = codeUpper[0].toUpperCase();
 
     final value = (normalized * 100).round().clamp(-100, 100);
     final encoded = (value + 100).toString().padLeft(3, '0');
-    final payload = '${codeUpper[0].toUpperCase()}$encoded';
+    final payload = '$key$encoded';
     await _sendClassicRaw(payload);
   }
 
@@ -341,7 +407,7 @@ class BluetoothManager extends ChangeNotifier {
   }
 
   Future<void> _subscribeToIsRunning() async {
-    final characteristic = _bleCharacteristics[BleUuids.isRunning.toLowerCase()];
+    final characteristic = _getBleCharacteristic(BleUuids.isRunning);
     if (characteristic == null) return;
 
     // Read initial value
@@ -410,7 +476,7 @@ class BluetoothManager extends ChangeNotifier {
 
   Future<List<int>?> _readBleCharacteristic(String uuid) async {
     if (!isConnected || _mode != BluetoothMode.ble) return null;
-    final characteristic = _bleCharacteristics[uuid.toLowerCase()];
+    final characteristic = _getBleCharacteristic(uuid);
     if (characteristic == null || !characteristic.properties.read) return null;
     try {
       return await characteristic.read();
@@ -422,7 +488,7 @@ class BluetoothManager extends ChangeNotifier {
 
   Future<void> _writeBleCharacteristic(String uuid, List<int> value) async {
     if (!isConnected || _mode != BluetoothMode.ble) return;
-    final characteristic = _bleCharacteristics[uuid.toLowerCase()];
+    final characteristic = _getBleCharacteristic(uuid);
     if (characteristic == null) return;
     final supportsWriteWithResponse = characteristic.properties.write;
     final supportsWriteWithoutResponse = characteristic.properties.writeWithoutResponse;

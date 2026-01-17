@@ -63,7 +63,7 @@ class _HorizontalThrottleState extends State<HorizontalThrottle> {
                       child: Container(
                         width: width - 40,
                         height: 6,
-                        color: AppColors.shadowDark.withOpacity(0.5),
+                        color: AppColors.shadowDark.withValues(alpha: 0.5),
                       ),
                     ),
                     // Thumb
