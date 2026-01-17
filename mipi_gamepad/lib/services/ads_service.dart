@@ -1,4 +1,4 @@
- import 'dart:async';
+import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
@@ -12,13 +12,14 @@ class AdsService {
   bool _isLoading = false;
   DateTime? _lastShownAt;
 
-  // AdMob test interstitial unit id (Android)
-  // Replace with your real unit id in production.
+  // Debug uses Google-provided test ad unit ids.
+  // Release uses your real ad unit ids.
   static const String _testInterstitialUnitIdAndroid = 'ca-app-pub-3940256099942544/1033173712';
+  static const String _prodInterstitialUnitIdAndroid = 'ca-app-pub-4789778710572732/2768141209';
 
   String get _interstitialUnitId {
     // Keep it simple: this repo is currently Android-focused.
-    return _testInterstitialUnitIdAndroid;
+    return kReleaseMode ? _prodInterstitialUnitIdAndroid : _testInterstitialUnitIdAndroid;
   }
 
   Future<void> preloadInterstitial() async {
@@ -57,10 +58,11 @@ class AdsService {
       return;
     }
 
-    final ad = _interstitial;
+    var ad = _interstitial;
     if (ad == null) {
       await preloadInterstitial();
-      return;
+      ad = _interstitial;
+      if (ad == null) return;
     }
 
     ad.fullScreenContentCallback = FullScreenContentCallback(
