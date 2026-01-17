@@ -86,7 +86,7 @@ class _HomeScreenState extends State<HomeScreen> {
       onOpenCalibration: _openCalibration,
       onShowBluetoothDialog: _showBluetoothDialog,
       onShowCodeInfo: _showCodeInfoDialog,
-      onJump: _onJumpPressed,
+      onJump: _onDancePressed,
       onVoiceToggle: _onVoiceToggle,
       onStandSitToggle: _onStandSitToggle,
     );
@@ -114,34 +114,28 @@ class _HomeScreenState extends State<HomeScreen> {
     _rightJoySender.update((_rightJoystickX, _rightJoystickY));
   }
 
-  void _sendLegacyControlData(BluetoothManager manager) {
-    if (!manager.isRunning) return;
-    final speed = (_throttleValue * 100).toInt();
-    final turn = (_turnValue * 100).toInt();
-    final lx = (_leftJoystickX * 100).toInt();
-    final ly = (_leftJoystickY * 100).toInt();
-    final rx = (_rightJoystickX * 100).toInt();
-    final ry = (_rightJoystickY * 100).toInt();
-    final data = "SPEED:$speed|TURN:$turn|LX:$lx|LY:$ly|RX:$rx|RY:$ry\n";
-    manager.sendData(data);
-  }
-
   void _sendLeftThrottle(double value) {
     if (!mounted) return;
     final manager = context.read<BluetoothManager>();
-    manager.updateLeftThrottle(value);
-    if (manager.mode != BluetoothMode.ble) {
-      _sendLegacyControlData(manager);
+    if (manager.mode == BluetoothMode.ble) {
+      manager.updateLeftThrottle(value);
+      return;
     }
+
+    // Classic: Throttle
+    manager.sendClassicAnalog('T', value);
   }
 
   void _sendRightThrottle(double value) {
     if (!mounted) return;
     final manager = context.read<BluetoothManager>();
-    manager.updateRightThrottle(value);
-    if (manager.mode != BluetoothMode.ble) {
-      _sendLegacyControlData(manager);
+    if (manager.mode == BluetoothMode.ble) {
+      manager.updateRightThrottle(value);
+      return;
     }
+
+    // Classic: Turn
+    manager.sendClassicAnalog('R', value);
   }
 
   void _sendLeftJoy((double, double) value) {
@@ -150,7 +144,9 @@ class _HomeScreenState extends State<HomeScreen> {
     if (manager.mode == BluetoothMode.ble) {
       manager.updateLeftJoy(value.$1, value.$2);
     } else {
-      _sendLegacyControlData(manager);
+      // Classic: Left joystick X/Y
+      manager.sendClassicAnalog('X', value.$1);
+      manager.sendClassicAnalog('Y', value.$2);
     }
   }
 
@@ -160,7 +156,9 @@ class _HomeScreenState extends State<HomeScreen> {
     if (manager.mode == BluetoothMode.ble) {
       manager.updateRightJoy(value.$1, value.$2);
     } else {
-      _sendLegacyControlData(manager);
+      // Classic: Right joystick X/Y
+      manager.sendClassicAnalog('Z', value.$1);
+      manager.sendClassicAnalog('W', value.$2);
     }
   }
 
@@ -168,28 +166,47 @@ class _HomeScreenState extends State<HomeScreen> {
     final manager = context.read<BluetoothManager>();
     final newState = !manager.isRunning;
 
-    manager.sendIsRunningCommand(newState);
-
-    if (newState) {
-      if (manager.mode != BluetoothMode.ble) {
-        manager.sendData("START\n");
-        _sendLegacyControlData(manager);
-      } else {
+    if (manager.mode == BluetoothMode.ble) {
+      manager.sendIsRunningCommand(newState);
+      if (newState) {
         _leftThrottleSender.forceSend(_throttleValue);
         _rightThrottleSender.forceSend(_turnValue);
         _leftJoySender.forceSend((_leftJoystickX, _leftJoystickY));
         _rightJoySender.forceSend((_rightJoystickX, _rightJoystickY));
-      }
-    } else {
-      _resetControlValues();
-      if (manager.mode != BluetoothMode.ble) {
-        manager.sendData("STOP\n");
       } else {
+        _resetControlValues();
         _leftThrottleSender.forceSend(0);
         _rightThrottleSender.forceSend(0);
         _leftJoySender.forceSend((0.0, 0.0));
         _rightJoySender.forceSend((0.0, 0.0));
       }
+      return;
+    }
+
+    // Classic (compact protocol)
+    if (newState) {
+      // On/Off = M/m (as requested)
+      manager.sendClassicToggle('M', true);
+      manager.sendIsRunningCommand(true);
+
+      // Push current control values once
+      manager.sendClassicAnalog('T', _throttleValue, force: true);
+      manager.sendClassicAnalog('R', _turnValue, force: true);
+      manager.sendClassicAnalog('X', _leftJoystickX, force: true);
+      manager.sendClassicAnalog('Y', _leftJoystickY, force: true);
+      manager.sendClassicAnalog('Z', _rightJoystickX, force: true);
+      manager.sendClassicAnalog('W', _rightJoystickY, force: true);
+    } else {
+      // Send neutral controls then disable
+      manager.sendClassicAnalog('T', 0.0, force: true);
+      manager.sendClassicAnalog('R', 0.0, force: true);
+      manager.sendClassicAnalog('X', 0.0, force: true);
+      manager.sendClassicAnalog('Y', 0.0, force: true);
+      manager.sendClassicAnalog('Z', 0.0, force: true);
+      manager.sendClassicAnalog('W', 0.0, force: true);
+      manager.sendClassicToggle('M', false);
+      manager.sendIsRunningCommand(false);
+      _resetControlValues();
     }
   }
 
@@ -223,22 +240,40 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  void _onJumpPressed() {
-    context.read<BluetoothManager>().sendData("ACTION:JUMP\n");
+  void _onDancePressed() {
+    final manager = context.read<BluetoothManager>();
+
+    manager.sendActionCommand(RobotActionCodes.dance);
+    if (manager.mode != BluetoothMode.ble) {
+      manager.sendClassicCommand('D');
+    }
   }
 
   void _onVoiceToggle() {
     setState(() {
       _voiceCommandEnabled = !_voiceCommandEnabled;
     });
-    context.read<BluetoothManager>().sendData("ACTION:VOICE:${_voiceCommandEnabled ? 'ON' : 'OFF'}\n");
+    final manager = context.read<BluetoothManager>();
+    if (manager.mode == BluetoothMode.classic) {
+      manager.sendClassicToggle('V', _voiceCommandEnabled);
+    } else {
+      manager.sendData("ACTION:VOICE:${_voiceCommandEnabled ? 'ON' : 'OFF'}\n");
+    }
   }
 
   void _onStandSitToggle() {
     setState(() {
       _isStanding = !_isStanding;
     });
-    context.read<BluetoothManager>().sendData("ACTION:${_isStanding ? 'STAND' : 'SIT'}\n");
+        final manager = context.read<BluetoothManager>();
+
+    manager.sendActionCommand( _isStanding ? RobotActionCodes.standUp : RobotActionCodes.sitDown);
+    if (manager.mode == BluetoothMode.classic) {
+      // Pose toggle: P/p (Stand/Sit)
+      manager.sendClassicToggle('P', _isStanding);
+    } else if (manager.mode != BluetoothMode.ble) {
+      manager.sendData("ACTION:${_isStanding ? 'STAND' : 'SIT'}\n");
+    }
   }
 }
 

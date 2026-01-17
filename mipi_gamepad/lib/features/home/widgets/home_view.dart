@@ -87,22 +87,20 @@ class HomeView extends StatelessWidget {
     final controlsY = screenHeight * 0.1;
 
     return Container(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [
-            Color(0xFF7D7D7D), // 0% - #7D7D7D 100%
-            Color.fromARGB(255, 75, 75, 75), // 54% - #2C2C2C 81%
-            Color(0xFF464646), // 100% - #464646 100%
-          ],
-          stops: [0.0, 0.74, 1.0], // Positions: 0%, 54%, 100%
-        ),
-      ),
+      decoration: const BoxDecoration(
+          gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [Color(0xFF7D7D7D), Color(0xFF2C2C2C)])),
       child: Scaffold(
+        // backgroundColor: AppColors.background,
+        // extendBodyBehindAppBar: true,
         backgroundColor: Colors.transparent,
+        // extendBody: true,
         body: Stack(
           children: [
+            // _buildBackgroundGlow(left: -250, top: -250, size: 500),
+            // _buildBackgroundGlow(right: -100, bottom: -100, size: 300),
             Positioned(
               left: verticalThrottleX,
               top: verticalThrottleY,
@@ -165,95 +163,88 @@ class HomeView extends StatelessWidget {
     );
   }
 
+
   Widget _buildCenterControls(BuildContext context) {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
         // Row 1: Main action bar
         Container(
-          padding: const EdgeInsets.all(6),
-          decoration: BoxDecoration(
-            // color: const Color(0xFF161616),
-            color: const Color.fromARGB(111, 82, 82, 82), // outer border color
-            borderRadius: BorderRadius.circular(41), // 35 + 6
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          decoration: AppStyles.controlContainerDecoration().copyWith(
+            borderRadius: BorderRadius.circular(35),
+            border: Border.all(
+              color: Colors.orange.withOpacity(0.6),
+              width: 2,
+            ),
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withOpacity(0.5),
-                offset: const Offset(2, 4),
-                blurRadius: 10,
-                spreadRadius: -1,
+                color: Colors.orange.withOpacity(0.3),
+                blurRadius: 15,
+                spreadRadius: 2,
               ),
-              BoxShadow(
-                color: Colors.white.withOpacity(0.25),
-                offset: const Offset(-2, -4),
-                blurRadius: 8,
+              const BoxShadow(
+                color: Color.fromARGB(64, 255, 255, 255),
+                offset: Offset(-1, -4),
+                blurRadius: 4.5,
                 spreadRadius: -2,
+              ),
+              const BoxShadow(
+                color: Color.fromARGB(64, 0, 0, 0),
+                offset: Offset(1, 4),
+                blurRadius: 8,
+                spreadRadius: 1,
               ),
             ],
           ),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            decoration: BoxDecoration(
-              color: const Color(0xFF161616),
-              borderRadius: BorderRadius.circular(35),
-              border: Border.all(
-                color: AppColors.accent,
-                width: 1,
-                strokeAlign: BorderSide.strokeAlignInside,
-              ),
-              boxShadow: null,
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                // Bluetooth button
-                GestureDetector(
-                  onTap: onShowBluetoothDialog,
-                  child: Icon(
-                    Icons.bluetooth,
-                    color: isBluetoothConnected
-                        ? Colors.blue
-                        : AppColors.textSecondary,
-                    size: 28,
-                  ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              // Bluetooth button
+              GestureDetector(
+                onTap: onShowBluetoothDialog,
+                child: Icon(
+                  Icons.bluetooth,
+                  color: isBluetoothConnected
+                      ? Colors.blue
+                      : AppColors.textSecondary,
+                  size: 28,
                 ),
-                const SizedBox(width: 12),
-                // Start/Stop button
-                GestureDetector(
-                  onTap: onToggleStartStop,
-                  child: Container(
-                    width: 100,
-                    height: 40,
-                    decoration: BoxDecoration(
-                      color: state.isStarted
-                          ? const Color(0xFF23BA35)
-                          : const Color(0xFFE2524D),
-                      borderRadius: BorderRadius.circular(25),
-                    ),
-                    child: Center(
-                      child: Text(
-                        state.isStarted ? 'RUNNING' : 'STOPPED',
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.bold,
-                          fontSize: 14,
-                        ),
+              ),
+              const SizedBox(width: 12),
+              // Start/Stop button
+              GestureDetector(
+                onTap: onToggleStartStop,
+                child: Container(
+                  width: 140,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: state.isStarted ? Colors.green : Colors.red,
+                    borderRadius: BorderRadius.circular(25),
+                  ),
+                  child: Center(
+                    child: Text(
+                      state.isStarted ? 'RUNNING' : 'STOPPED',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 14,
                       ),
                     ),
                   ),
                 ),
-                const SizedBox(width: 12),
-                // Settings button
-                GestureDetector(
-                  onTap: onOpenCalibration,
-                  child: Icon(
-                    Icons.settings,
-                    color: AppColors.textSecondary,
-                    size: 28,
-                  ),
+              ),
+              const SizedBox(width: 12),
+              // Settings button
+              GestureDetector(
+                onTap: onOpenCalibration,
+                child: Icon(
+                  Icons.settings,
+                  color: AppColors.textSecondary,
+                  size: 28,
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
         const SizedBox(height: 50),
@@ -279,9 +270,7 @@ class HomeView extends StatelessWidget {
             ),
             const SizedBox(height: 12),
             _buildActionButton(
-              icon: state.isStanding
-                  ? Icons.airline_seat_recline_normal
-                  : Icons.accessibility_new,
+              icon: state.isStanding ? Icons.airline_seat_recline_normal : Icons.accessibility_new,
               color: Colors.purple,
               onTap: onStandSitToggle,
             ),
@@ -303,27 +292,27 @@ class HomeView extends StatelessWidget {
       child: Container(
         width: size,
         height: size,
-        decoration:
-            AppStyles.neumorphicDecoration(
-              color: active ? color.withOpacity(0.3) : AppColors.surface,
-              borderRadius: size / 2,
-              pressed: true,
-            ).copyWith(
-              border: Border.all(
-                color: color.withOpacity(active ? 0.8 : 0.3),
-                width: 1.5,
-              ),
-              boxShadow: active
-                  ? [
-                      BoxShadow(
-                        color: color.withOpacity(0.4),
-                        blurRadius: 10,
-                        spreadRadius: 1,
-                      ),
-                    ]
-                  : null,
-            ),
-        child: Icon(icon, color: color, size: 22),
+        decoration: AppStyles.neumorphicDecoration(
+          // Use fill color only (no icon). Active state increases opacity.
+          color: color.withOpacity(active ? 0.85 : 0.45),
+          borderRadius: size / 2,
+          pressed: true,
+        ).copyWith(
+          border: Border.all(
+            color: color.withOpacity(active ? 0.9 : 0.6),
+            width: 1.5,
+          ),
+          boxShadow: active
+              ? [
+                  BoxShadow(
+                    color: color.withOpacity(0.4),
+                    blurRadius: 10,
+                    spreadRadius: 1,
+                  ),
+                ]
+              : null,
+        ),
+        child: const SizedBox.shrink(),
       ),
     );
   }

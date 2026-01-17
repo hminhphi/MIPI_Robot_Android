@@ -68,105 +68,108 @@ class _CalibrationScreenState extends State<CalibrationScreen> {
 
     showDialog(
       context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AlertDialog(
-          backgroundColor: AppColors.surface,
-          contentPadding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-          titlePadding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-          title: Text(
-            '${_groupNames[groupIndex]} - Range Settings',
-            style: const TextStyle(color: AppColors.textPrimary, fontSize: 16),
-          ),
-          content: SizedBox(
-            width: 320,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const SizedBox(height: 8),
-                // Header row
-                Row(
+      builder: (ctx) => Align(
+        alignment: Alignment(0, -50), // Shift dialog up
+        child: MediaQuery(
+          data: MediaQuery.of(context).copyWith(viewInsets: EdgeInsets.zero),
+          child: StatefulBuilder(
+            builder: (ctx, setDialogState) => AlertDialog(
+            backgroundColor: AppColors.surface,
+            contentPadding: const EdgeInsets.fromLTRB(8, 12, 16, 8),
+            content: SingleChildScrollView(
+              child: SizedBox(
+                width: 320,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    const SizedBox(width: 32),
-                    Expanded(child: Center(child: Text('Min', style: TextStyle(color: AppColors.textSecondary, fontSize: 12)))),
-                    Expanded(child: Center(child: Text('Max', style: TextStyle(color: AppColors.textSecondary, fontSize: 12)))),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                // P, I, D rows
-                for (int p = 0; p < 3; p++)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: Row(
+                    const SizedBox(height: 8),
+                    // Header row
+                    Row(
                       children: [
-                        SizedBox(
-                          width: 32,
-                          child: Text(_paramNames[p], style: const TextStyle(color: AppColors.accent, fontWeight: FontWeight.bold)),
-                        ),
-                        Expanded(
-                          child: _buildMiniInput(newRanges[p].$1, (v) {
-                            setDialogState(() => newRanges[p] = (v, newRanges[p].$2));
-                          }),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: _buildMiniInput(newRanges[p].$2, (v) {
-                            setDialogState(() => newRanges[p] = (newRanges[p].$1, v));
-                          }),
-                        ),
+                        const SizedBox(width: 32),
+                        Expanded(child: Center(child: Text('Min', style: TextStyle(color: AppColors.textSecondary, fontSize: 12)))),
+                        Expanded(child: Center(child: Text('Max', style: TextStyle(color: AppColors.textSecondary, fontSize: 12)))),
                       ],
                     ),
-                  ),
-                const SizedBox(height: 8),
-                // Presets - apply to all 3
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                  children: [
-                    _buildPresetButton('±1', () => setDialogState(() {
-                      for (int i = 0; i < 3; i++) newRanges[i] = (-1.0, 1.0);
-                    })),
-                    _buildPresetButton('±5', () => setDialogState(() {
-                      for (int i = 0; i < 3; i++) newRanges[i] = (-5.0, 5.0);
-                    })),
-                    _buildPresetButton('±10', () => setDialogState(() {
-                      for (int i = 0; i < 3; i++) newRanges[i] = (-10.0, 10.0);
-                    })),
-                    _buildPresetButton('0~1', () => setDialogState(() {
-                      for (int i = 0; i < 3; i++) newRanges[i] = (0.0, 1.0);
-                    })),
+                    const SizedBox(height: 8),
+                    // P, I, D rows
+                    for (int p = 0; p < 3; p++)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: Row(
+                          children: [
+                            SizedBox(
+                              width: 32,
+                              child: Text(_paramNames[p], style: const TextStyle(color: AppColors.accent, fontWeight: FontWeight.bold)),
+                            ),
+                            Expanded(
+                              child: _buildMiniInput(newRanges[p].$1, (v) {
+                                setDialogState(() => newRanges[p] = (v, newRanges[p].$2));
+                              }),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: _buildMiniInput(newRanges[p].$2, (v) {
+                                setDialogState(() => newRanges[p] = (newRanges[p].$1, v));
+                              }),
+                            ),
+                          ],
+                        ),
+                      ),
+                    const SizedBox(height: 8),
+                    // Presets - apply to all 3
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                      children: [
+                        _buildPresetButton('±1', () => setDialogState(() {
+                          for (int i = 0; i < 3; i++) newRanges[i] = (-1.0, 1.0);
+                        })),
+                        _buildPresetButton('±5', () => setDialogState(() {
+                          for (int i = 0; i < 3; i++) newRanges[i] = (-5.0, 5.0);
+                        })),
+                        _buildPresetButton('±10', () => setDialogState(() {
+                          for (int i = 0; i < 3; i++) newRanges[i] = (-10.0, 10.0);
+                        })),
+                        _buildPresetButton('0~1', () => setDialogState(() {
+                          for (int i = 0; i < 3; i++) newRanges[i] = (0.0, 1.0);
+                        })),
+                      ],
+                    ),
                   ],
                 ),
-              ],
+              ),
             ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('Cancel', style: TextStyle(color: AppColors.textSecondary)),
-            ),
-            TextButton(
-              onPressed: () {
-                // Validate all ranges
-                for (int p = 0; p < 3; p++) {
-                  if (newRanges[p].$1 >= newRanges[p].$2) {
-                    ScaffoldMessenger.of(ctx).showSnackBar(
-                      SnackBar(content: Text('${_paramNames[p]}: Min must be less than Max')),
-                    );
-                    return;
-                  }
-                }
-                // Apply all ranges
-                setState(() {
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('Cancel', style: TextStyle(color: AppColors.textSecondary)),
+              ),
+              TextButton(
+                onPressed: () {
+                  // Validate all ranges
                   for (int p = 0; p < 3; p++) {
-                    _ranges[groupIndex][p] = newRanges[p];
-                    _pids[groupIndex][p] = _pids[groupIndex][p].clamp(newRanges[p].$1, newRanges[p].$2);
-                    _saveRange(groupIndex, p, newRanges[p].$1, newRanges[p].$2);
+                    if (newRanges[p].$1 >= newRanges[p].$2) {
+                      ScaffoldMessenger.of(ctx).showSnackBar(
+                        SnackBar(content: Text('${_paramNames[p]}: Min must be less than Max')),
+                      );
+                      return;
+                    }
                   }
-                });
-                Navigator.pop(ctx);
-              },
-              child: const Text('Save', style: TextStyle(color: AppColors.accent)),
-            ),
-          ],
+                  // Apply all ranges
+                  setState(() {
+                    for (int p = 0; p < 3; p++) {
+                      _ranges[groupIndex][p] = newRanges[p];
+                      _pids[groupIndex][p] = _pids[groupIndex][p].clamp(newRanges[p].$1, newRanges[p].$2);
+                      _saveRange(groupIndex, p, newRanges[p].$1, newRanges[p].$2);
+                    }
+                  });
+                  Navigator.pop(ctx);
+                },
+                child: const Text('Save', style: TextStyle(color: AppColors.accent)),
+              ),
+            ],
+          ),
+        ),
         ),
       ),
     );
@@ -241,6 +244,18 @@ class _CalibrationScreenState extends State<CalibrationScreen> {
     }
   }
 
+  String _formatPidValue(double value) {
+    if (value.abs() < 0.001) {
+      return value.toStringAsExponential(2);
+    } else if (value.abs() < 0.01) {
+      return value.toStringAsFixed(6);
+    } else if (value.abs() < 1) {
+      return value.toStringAsFixed(4);
+    } else {
+      return value.toStringAsFixed(2);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -283,7 +298,6 @@ class _CalibrationScreenState extends State<CalibrationScreen> {
               ),
             ),
           ),
-          const SizedBox(height: 10),
           Expanded(
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceAround,
@@ -301,7 +315,23 @@ class _CalibrationScreenState extends State<CalibrationScreen> {
     final range = _ranges[groupIndex][paramIndex];
     final min = range.$1;
     final max = range.$2;
-    final divisions = ((max - min) * 20).round().clamp(10, 200);
+    final rangeSize = max - min;
+    
+    // Calculate step size based on range
+    double stepSize;
+    if (rangeSize <= 0.01) {
+      stepSize = 0.0001;  // Very small range
+    } else if (rangeSize <= 0.1) {
+      stepSize = 0.001;   // Small range
+    } else if (rangeSize <= 1.0) {
+      stepSize = 0.01;    // Medium range
+    } else if (rangeSize <= 10.0) {
+      stepSize = 0.05;    // Large range
+    } else {
+      stepSize = 0.1;     // Very large range
+    }
+    
+    final divisions = (rangeSize / stepSize).round().clamp(10, 500);
 
     final clampedValue = _pids[groupIndex][paramIndex].clamp(min, max);
     if (clampedValue != _pids[groupIndex][paramIndex]) {
@@ -313,13 +343,13 @@ class _CalibrationScreenState extends State<CalibrationScreen> {
     return Column(
       children: [
         Container(
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+          padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
           decoration: BoxDecoration(
             color: AppColors.background,
             borderRadius: BorderRadius.circular(4),
           ),
           child: Text(
-            clampedValue.toStringAsFixed(2),
+            _formatPidValue(clampedValue),
             style: const TextStyle(color: AppColors.textSecondary, fontSize: 12),
           ),
         ),

@@ -96,7 +96,12 @@ class CodeInfoDialog extends StatelessWidget {
                   ),
                   SizedBox(height: 8),
                   Text(
-                    'SPEED:<-100~100>|TURN:<-100~100>|LX:<val>|LY:<val>|RX:<val>|RY:<val>',
+                    'Classic (Serial) Compact Protocol:\n'
+                    '- Toggle: 1 char, case = state (e.g. M/m)\n'
+                    '- Analog: 1 uppercase char + 3 digits (000..200), where 000=-100, 100=0, 200=+100\n'
+                    '- Each command ends with \\n (newline)\n'
+                    'Mapping: M/m=Motor, V/v=Voice, P/p=Stand/Sit, D=Dance\n'
+                    'Analog: Txxx=Throttle, Rxxx=Turn, Xxxx/Yxxx=Left Joy, Zxx/Wxx=Right Joy',
                     style: TextStyle(
                       color: AppColors.textPrimary,
                       fontSize: 12,

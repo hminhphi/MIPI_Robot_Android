@@ -215,7 +215,7 @@ class BluetoothManager extends ChangeNotifier {
   Future<void> disconnect() async {
     _isRunningSubscription?.cancel();
     _isRunningSubscription = null;
-    _isRunning = false;
+    _updateRunningState(false, notify: false);
     if (_mode == BluetoothMode.ble) {
       if (_bleDevice != null) {
         await _bleDevice!.disconnect();
@@ -247,6 +247,52 @@ class BluetoothManager extends ChangeNotifier {
     } catch (e) {
       debugPrint("Send Data Error: $e");
     }
+  }
+
+  // ===== Classic (Bluetooth Serial) command helpers =====
+  // Classic mode is write-only from the app's perspective.
+  // - Toggle/boolean: 1 character, case indicates state (e.g. 'M'/'m').
+  // - Analog: 1 uppercase character + 3 digits (000..200) encoding -100..100 via +100 offset.
+
+  Future<void> _sendClassicRaw(String data) async {
+    if (!isConnected) return;
+    if (_classicConnection == null) return;
+    try {
+      final framed = data.endsWith('\n') ? data : '$data\n';
+      _classicConnection!.output.add(utf8.encode(framed));
+      await _classicConnection!.output.allSent;
+    } catch (e) {
+      debugPrint("Classic Send Error: $e");
+    }
+  }
+
+  Future<void> sendClassicToggle(String codeUpper, bool enabled) async {
+    if (_mode != BluetoothMode.classic) return;
+    if (codeUpper.isEmpty) return;
+    final c = codeUpper[0];
+    final payload = enabled ? c.toUpperCase() : c.toLowerCase();
+    await _sendClassicRaw(payload);
+  }
+
+  Future<void> sendClassicCommand(String codeUpper) async {
+    if (_mode != BluetoothMode.classic) return;
+    if (codeUpper.isEmpty) return;
+    await _sendClassicRaw(codeUpper[0].toUpperCase());
+  }
+
+  Future<void> sendClassicAnalog(
+    String codeUpper,
+    double normalized, {
+    bool force = false,
+  }) async {
+    if (_mode != BluetoothMode.classic) return;
+    if (!force && !_isRunning) return;
+    if (codeUpper.isEmpty) return;
+
+    final value = (normalized * 100).round().clamp(-100, 100);
+    final encoded = (value + 100).toString().padLeft(3, '0');
+    final payload = '${codeUpper[0].toUpperCase()}$encoded';
+    await _sendClassicRaw(payload);
   }
 
   Future<void> updateLeftThrottle(double value) async {
@@ -283,8 +329,10 @@ class BluetoothManager extends ChangeNotifier {
   }
 
   Future<void> sendIsRunningCommand(bool isRunning) async {
-    if (_mode != BluetoothMode.ble) return;
-    await _writeUint8(BleUuids.isRunning, isRunning ? 1 : 0);
+    if (_mode == BluetoothMode.ble) {
+      await _writeUint8(BleUuids.isRunning, isRunning ? 1 : 0);
+    }
+    _updateRunningState(isRunning);
   }
 
   Future<void> sendActionCommand(int code) async {
@@ -301,8 +349,7 @@ class BluetoothManager extends ChangeNotifier {
       try {
         final bytes = await characteristic.read();
         if (bytes.isNotEmpty) {
-          _isRunning = bytes[0] != 0;
-          notifyListeners();
+          _updateRunningState(bytes[0] != 0);
         }
       } catch (e) {
         debugPrint('Read isRunning failed: $e');
@@ -315,16 +362,20 @@ class BluetoothManager extends ChangeNotifier {
         await characteristic.setNotifyValue(true);
         _isRunningSubscription = characteristic.onValueReceived.listen((bytes) {
           if (bytes.isNotEmpty) {
-            final newValue = bytes[0] != 0;
-            if (_isRunning != newValue) {
-              _isRunning = newValue;
-              notifyListeners();
-            }
+            _updateRunningState(bytes[0] != 0);
           }
         });
       } catch (e) {
         debugPrint('Subscribe isRunning failed: $e');
       }
+    }
+  }
+
+  void _updateRunningState(bool newValue, {bool notify = true}) {
+    if (_isRunning == newValue) return;
+    _isRunning = newValue;
+    if (notify) {
+      notifyListeners();
     }
   }
 
