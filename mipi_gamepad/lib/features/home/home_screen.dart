@@ -48,7 +48,7 @@ class _HomeScreenState extends State<HomeScreen> {
       final mode = _manager?.mode;
       return mode == BluetoothMode.classic
           ? const Duration(milliseconds: 200)
-          : const Duration(milliseconds: 50);
+          : const Duration(milliseconds: 100);
     }
 
     bool sameAnalogDouble(double a, double b) {
@@ -210,9 +210,8 @@ class _HomeScreenState extends State<HomeScreen> {
     if (manager.mode == BluetoothMode.ble) {
       manager.updateLeftJoy(value.$1, value.$2);
     } else {
-      // Classic: Left joystick X/Y
-      manager.sendClassicAnalog('X', value.$1);
-      manager.sendClassicAnalog('Y', value.$2);
+      // Classic: Left joystick X/Y in one frame
+      manager.sendClassicJoystick('J', value.$1, value.$2);
     }
   }
 
@@ -222,9 +221,8 @@ class _HomeScreenState extends State<HomeScreen> {
     if (manager.mode == BluetoothMode.ble) {
       manager.updateRightJoy(value.$1, value.$2);
     } else {
-      // Classic: Right joystick X/Y
-      manager.sendClassicAnalog('Z', value.$1);
-      manager.sendClassicAnalog('W', value.$2);
+      // Classic: Right joystick X/Y in one frame
+      manager.sendClassicJoystick('K', value.$1, value.$2);
     }
   }
 
@@ -258,18 +256,14 @@ class _HomeScreenState extends State<HomeScreen> {
       // Push current control values once
       manager.sendClassicAnalog('T', _throttleValue);
       manager.sendClassicAnalog('R', _turnValue);
-      manager.sendClassicAnalog('X', _leftJoystickX);
-      manager.sendClassicAnalog('Y', _leftJoystickY);
-      manager.sendClassicAnalog('Z', _rightJoystickX);
-      manager.sendClassicAnalog('W', _rightJoystickY);
+      manager.sendClassicJoystick('J', _leftJoystickX, _leftJoystickY);
+      manager.sendClassicJoystick('K', _rightJoystickX, _rightJoystickY);
     } else {
       // Send neutral controls then disable
       manager.sendClassicAnalog('T', 0.0);
       manager.sendClassicAnalog('R', 0.0);
-      manager.sendClassicAnalog('X', 0.0);
-      manager.sendClassicAnalog('Y', 0.0);
-      manager.sendClassicAnalog('Z', 0.0);
-      manager.sendClassicAnalog('W', 0.0);
+      manager.sendClassicJoystick('J', 0.0, 0.0);
+      manager.sendClassicJoystick('K', 0.0, 0.0);
       manager.sendClassicToggle('M', false);
       manager.sendIsRunningCommand(false);
       _resetControlValues();

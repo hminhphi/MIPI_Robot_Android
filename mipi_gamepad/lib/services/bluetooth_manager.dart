@@ -319,6 +319,7 @@ class BluetoothManager extends ChangeNotifier {
   // Classic mode is write-only from the app's perspective.
   // - Toggle/boolean: 1 character, case indicates state (e.g. 'M'/'m').
   // - Analog: 1 uppercase character + 3 digits (000..200) encoding -100..100 via +100 offset.
+  // - Joystick (classic): Jxxxyyy / Kxxxyyy (x,y each encoded like analog)
 
   Future<void> _sendClassicRaw(String data) async {
     if (!isConnected) return;
@@ -358,6 +359,25 @@ class BluetoothManager extends ChangeNotifier {
     final value = (normalized * 100).round().clamp(-100, 100);
     final encoded = (value + 100).toString().padLeft(3, '0');
     final payload = '$key$encoded';
+    await _sendClassicRaw(payload);
+  }
+
+  Future<void> sendClassicJoystick(
+    String codeUpper,
+    double x,
+    double y,
+  ) async {
+    if (_mode != BluetoothMode.classic) return;
+    if (codeUpper.isEmpty) return;
+
+    final key = codeUpper[0].toUpperCase();
+
+    String encode(double v) {
+      final value = (v * 100).round().clamp(-100, 100);
+      return (value + 100).toString().padLeft(3, '0');
+    }
+
+    final payload = '$key${encode(x)}${encode(y)}';
     await _sendClassicRaw(payload);
   }
 

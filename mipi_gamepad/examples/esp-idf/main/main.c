@@ -20,19 +20,15 @@ static const char *TAG = "BLE_EXAMPLE";
 #define CHR_PID1_UUID               0xFF01 // R/W: float[3] {kp, ki, kd}
 #define CHR_PID2_UUID               0xFF02 // R/W: float[3]
 #define CHR_PID3_UUID               0xFF03 // R/W: float[3]
-#define CHR_PID4_UUID               0xFF04 // R/W: float[3]
 
-#define CHR_VELOCITY_UUID           0xFF05 // R/W: float
-#define CHR_YAW_ANGLE_UUID          0xFF06 // R/W: float
-#define CHR_PITCH_AXIS_UUID         0xFF07 // R: float
-#define CHR_PITCH_OFFSET_UUID       0xFF08 // R/W: float
-
-#define CHR_ROBOT_HEIGHT_UUID       0xFF09 // R/W: float
-#define CHR_LEFT_LEG_UUID           0xFF0A // R/W: float
-#define CHR_RIGHT_LEG_UUID          0xFF0B // R/W: float
+#define CHR_LEFT_THROTTLE_UUID      0xFF05 // R/W: float
+#define CHR_RIGHT_THROTTLE_UUID     0xFF06 // R/W: float
+#define CHR_LEFT_JOY_UUID           0xFF0A // R/W: float[2]
+#define CHR_RIGHT_JOY_UUID          0xFF0B // R/W: float[2]
 
 #define CHR_FALLEN_UUID             0xFF0C // Notify/Read: uint8_t
-#define CHR_ACTION_UUID             0xFF0D // Write: uint8_t
+#define CHR_IS_RUNNING_UUID         0xFF0D // R/W/Notify: uint8_t
+#define CHR_ACTION_UUID             0xFF0E // Write: uint8_t
 
 typedef struct {
     float kp;
@@ -41,16 +37,15 @@ typedef struct {
 } pid_param_t;
 
 static pid_param_t s_pid[4];
-static float s_velocity = 0.0f;
-static float s_yaw_angle = 0.0f;
-static float s_pitch_axis = 0.0f;
-static float s_pitch_offset = 0.0f;
-static float s_robot_height = 0.0f;
-static float s_left_leg = 0.0f;
-static float s_right_leg = 0.0f;
+static float s_left_throttle = 0.0f;
+static float s_right_throttle = 0.0f;
+static float s_left_joy[2] = {0.0f, 0.0f};
+static float s_right_joy[2] = {0.0f, 0.0f};
 static uint8_t s_fallen_status = 0;
+static uint8_t s_is_running = 0;
 
 static uint16_t s_fallen_val_handle;
+static uint16_t s_is_running_val_handle;
 static uint16_t s_conn_handle = BLE_HS_CONN_HANDLE_NONE;
 static uint8_t s_addr_type;
 
@@ -75,8 +70,7 @@ static int gatt_svr_chr_access(uint16_t conn_handle, uint16_t attr_handle,
     switch (uuid) {
         case CHR_PID1_UUID:
         case CHR_PID2_UUID:
-        case CHR_PID3_UUID:
-        case CHR_PID4_UUID: {
+        case CHR_PID3_UUID: {
             int idx = uuid - CHR_PID1_UUID;
             if (ctxt->op == BLE_GATT_ACCESS_OP_READ_CHR) {
                 ESP_LOGI(TAG, "READ PID%d", idx + 1);
@@ -90,81 +84,50 @@ static int gatt_svr_chr_access(uint16_t conn_handle, uint16_t attr_handle,
             break;
         }
 
-        case CHR_VELOCITY_UUID:
+        case CHR_LEFT_THROTTLE_UUID:
             if (ctxt->op == BLE_GATT_ACCESS_OP_READ_CHR) {
-                ESP_LOGI(TAG, "READ VELOCITY");
-                return float_to_om(ctxt->om, s_velocity);
+                ESP_LOGI(TAG, "READ LEFT_THROTTLE");
+                return float_to_om(ctxt->om, s_left_throttle);
             } else if (ctxt->op == BLE_GATT_ACCESS_OP_WRITE_CHR) {
                 if (ctxt->om->om_len != sizeof(float)) return BLE_ATT_ERR_INVALID_ATTR_VALUE_LEN;
-                os_mbuf_copydata(ctxt->om, 0, sizeof(float), &s_velocity);
-                ESP_LOGI(TAG, "WRITE VELOCITY: %.4f", s_velocity);
+                os_mbuf_copydata(ctxt->om, 0, sizeof(float), &s_left_throttle);
+                ESP_LOGI(TAG, "WRITE LEFT_THROTTLE: %.4f", s_left_throttle);
                 return 0;
             }
             break;
 
-        case CHR_YAW_ANGLE_UUID:
+        case CHR_RIGHT_THROTTLE_UUID:
             if (ctxt->op == BLE_GATT_ACCESS_OP_READ_CHR) {
-                ESP_LOGI(TAG, "READ YAW");
-                return float_to_om(ctxt->om, s_yaw_angle);
+                ESP_LOGI(TAG, "READ RIGHT_THROTTLE");
+                return float_to_om(ctxt->om, s_right_throttle);
             } else if (ctxt->op == BLE_GATT_ACCESS_OP_WRITE_CHR) {
                 if (ctxt->om->om_len != sizeof(float)) return BLE_ATT_ERR_INVALID_ATTR_VALUE_LEN;
-                os_mbuf_copydata(ctxt->om, 0, sizeof(float), &s_yaw_angle);
-                ESP_LOGI(TAG, "WRITE YAW: %.4f", s_yaw_angle);
+                os_mbuf_copydata(ctxt->om, 0, sizeof(float), &s_right_throttle);
+                ESP_LOGI(TAG, "WRITE RIGHT_THROTTLE: %.4f", s_right_throttle);
                 return 0;
             }
             break;
 
-        case CHR_PITCH_AXIS_UUID:
+        case CHR_LEFT_JOY_UUID:
             if (ctxt->op == BLE_GATT_ACCESS_OP_READ_CHR) {
-                ESP_LOGI(TAG, "READ PITCH_AXIS");
-                return float_to_om(ctxt->om, s_pitch_axis);
-            }
-            return BLE_ATT_ERR_WRITE_NOT_PERMITTED;
-
-        case CHR_PITCH_OFFSET_UUID:
-            if (ctxt->op == BLE_GATT_ACCESS_OP_READ_CHR) {
-                ESP_LOGI(TAG, "READ PITCH_OFFSET");
-                return float_to_om(ctxt->om, s_pitch_offset);
+                ESP_LOGI(TAG, "READ LEFT_JOY");
+                return float_arr_to_om(ctxt->om, s_left_joy, 2);
             } else if (ctxt->op == BLE_GATT_ACCESS_OP_WRITE_CHR) {
-                if (ctxt->om->om_len != sizeof(float)) return BLE_ATT_ERR_INVALID_ATTR_VALUE_LEN;
-                os_mbuf_copydata(ctxt->om, 0, sizeof(float), &s_pitch_offset);
-                ESP_LOGI(TAG, "WRITE PITCH_OFFSET: %.4f", s_pitch_offset);
+                if (ctxt->om->om_len != sizeof(float) * 2) return BLE_ATT_ERR_INVALID_ATTR_VALUE_LEN;
+                os_mbuf_copydata(ctxt->om, 0, sizeof(float) * 2, s_left_joy);
+                ESP_LOGI(TAG, "WRITE LEFT_JOY: %.4f, %.4f", s_left_joy[0], s_left_joy[1]);
                 return 0;
             }
             break;
 
-        case CHR_ROBOT_HEIGHT_UUID:
+        case CHR_RIGHT_JOY_UUID:
             if (ctxt->op == BLE_GATT_ACCESS_OP_READ_CHR) {
-                ESP_LOGI(TAG, "READ ROBOT_HEIGHT");
-                return float_to_om(ctxt->om, s_robot_height);
+                ESP_LOGI(TAG, "READ RIGHT_JOY");
+                return float_arr_to_om(ctxt->om, s_right_joy, 2);
             } else if (ctxt->op == BLE_GATT_ACCESS_OP_WRITE_CHR) {
-                if (ctxt->om->om_len != sizeof(float)) return BLE_ATT_ERR_INVALID_ATTR_VALUE_LEN;
-                os_mbuf_copydata(ctxt->om, 0, sizeof(float), &s_robot_height);
-                ESP_LOGI(TAG, "WRITE ROBOT_HEIGHT: %.4f", s_robot_height);
-                return 0;
-            }
-            break;
-
-        case CHR_LEFT_LEG_UUID:
-            if (ctxt->op == BLE_GATT_ACCESS_OP_READ_CHR) {
-                ESP_LOGI(TAG, "READ LEFT_LEG");
-                return float_to_om(ctxt->om, s_left_leg);
-            } else if (ctxt->op == BLE_GATT_ACCESS_OP_WRITE_CHR) {
-                if (ctxt->om->om_len != sizeof(float)) return BLE_ATT_ERR_INVALID_ATTR_VALUE_LEN;
-                os_mbuf_copydata(ctxt->om, 0, sizeof(float), &s_left_leg);
-                ESP_LOGI(TAG, "WRITE LEFT_LEG: %.4f", s_left_leg);
-                return 0;
-            }
-            break;
-
-        case CHR_RIGHT_LEG_UUID:
-            if (ctxt->op == BLE_GATT_ACCESS_OP_READ_CHR) {
-                ESP_LOGI(TAG, "READ RIGHT_LEG");
-                return float_to_om(ctxt->om, s_right_leg);
-            } else if (ctxt->op == BLE_GATT_ACCESS_OP_WRITE_CHR) {
-                if (ctxt->om->om_len != sizeof(float)) return BLE_ATT_ERR_INVALID_ATTR_VALUE_LEN;
-                os_mbuf_copydata(ctxt->om, 0, sizeof(float), &s_right_leg);
-                ESP_LOGI(TAG, "WRITE RIGHT_LEG: %.4f", s_right_leg);
+                if (ctxt->om->om_len != sizeof(float) * 2) return BLE_ATT_ERR_INVALID_ATTR_VALUE_LEN;
+                os_mbuf_copydata(ctxt->om, 0, sizeof(float) * 2, s_right_joy);
+                ESP_LOGI(TAG, "WRITE RIGHT_JOY: %.4f, %.4f", s_right_joy[0], s_right_joy[1]);
                 return 0;
             }
             break;
@@ -176,12 +139,40 @@ static int gatt_svr_chr_access(uint16_t conn_handle, uint16_t attr_handle,
             }
             return BLE_ATT_ERR_WRITE_NOT_PERMITTED;
 
+        case CHR_IS_RUNNING_UUID:
+            if (ctxt->op == BLE_GATT_ACCESS_OP_READ_CHR) {
+                ESP_LOGI(TAG, "READ IS_RUNNING: %u", s_is_running);
+                return u8_to_om(ctxt->om, s_is_running);
+            } else if (ctxt->op == BLE_GATT_ACCESS_OP_WRITE_CHR) {
+                if (ctxt->om->om_len != sizeof(uint8_t)) return BLE_ATT_ERR_INVALID_ATTR_VALUE_LEN;
+                os_mbuf_copydata(ctxt->om, 0, sizeof(uint8_t), &s_is_running);
+                ESP_LOGI(TAG, "WRITE IS_RUNNING: %u", s_is_running);
+                if (s_conn_handle != BLE_HS_CONN_HANDLE_NONE) {
+                    ble_gatts_notify(s_conn_handle, s_is_running_val_handle);
+                }
+                return 0;
+            }
+            break;
+
         case CHR_ACTION_UUID:
             if (ctxt->op == BLE_GATT_ACCESS_OP_WRITE_CHR) {
                 if (ctxt->om->om_len != sizeof(uint8_t)) return BLE_ATT_ERR_INVALID_ATTR_VALUE_LEN;
                 uint8_t action;
                 os_mbuf_copydata(ctxt->om, 0, sizeof(uint8_t), &action);
-                ESP_LOGI(TAG, "WRITE ACTION: %u", action);
+                switch (action) {
+                    case 0:
+                        ESP_LOGI(TAG, "WRITE ACTION: DANCE");
+                        break;
+                    case 2:
+                        ESP_LOGI(TAG, "WRITE ACTION: STAND_UP");
+                        break;
+                    case 3:
+                        ESP_LOGI(TAG, "WRITE ACTION: SIT_DOWN");
+                        break;
+                    default:
+                        ESP_LOGI(TAG, "WRITE ACTION: %u", action);
+                        break;
+                }
                 return 0;
             }
             return BLE_ATT_ERR_READ_NOT_PERMITTED;
@@ -202,14 +193,12 @@ static const struct ble_gatt_svc_def gatt_svr_svcs[] = {
             { .uuid = BLE_UUID16_DECLARE(CHR_PID2_UUID), .access_cb = gatt_svr_chr_access, .flags = BLE_GATT_CHR_F_READ | BLE_GATT_CHR_F_WRITE },
             { .uuid = BLE_UUID16_DECLARE(CHR_PID3_UUID), .access_cb = gatt_svr_chr_access, .flags = BLE_GATT_CHR_F_READ | BLE_GATT_CHR_F_WRITE },
             { .uuid = BLE_UUID16_DECLARE(CHR_PID4_UUID), .access_cb = gatt_svr_chr_access, .flags = BLE_GATT_CHR_F_READ | BLE_GATT_CHR_F_WRITE },
-            { .uuid = BLE_UUID16_DECLARE(CHR_VELOCITY_UUID), .access_cb = gatt_svr_chr_access, .flags = BLE_GATT_CHR_F_READ | BLE_GATT_CHR_F_WRITE },
-            { .uuid = BLE_UUID16_DECLARE(CHR_YAW_ANGLE_UUID), .access_cb = gatt_svr_chr_access, .flags = BLE_GATT_CHR_F_READ | BLE_GATT_CHR_F_WRITE },
-            { .uuid = BLE_UUID16_DECLARE(CHR_PITCH_AXIS_UUID), .access_cb = gatt_svr_chr_access, .flags = BLE_GATT_CHR_F_READ },
-            { .uuid = BLE_UUID16_DECLARE(CHR_PITCH_OFFSET_UUID), .access_cb = gatt_svr_chr_access, .flags = BLE_GATT_CHR_F_READ | BLE_GATT_CHR_F_WRITE },
-            { .uuid = BLE_UUID16_DECLARE(CHR_ROBOT_HEIGHT_UUID), .access_cb = gatt_svr_chr_access, .flags = BLE_GATT_CHR_F_READ | BLE_GATT_CHR_F_WRITE },
-            { .uuid = BLE_UUID16_DECLARE(CHR_LEFT_LEG_UUID), .access_cb = gatt_svr_chr_access, .flags = BLE_GATT_CHR_F_READ | BLE_GATT_CHR_F_WRITE },
-            { .uuid = BLE_UUID16_DECLARE(CHR_RIGHT_LEG_UUID), .access_cb = gatt_svr_chr_access, .flags = BLE_GATT_CHR_F_READ | BLE_GATT_CHR_F_WRITE },
+            { .uuid = BLE_UUID16_DECLARE(CHR_LEFT_THROTTLE_UUID), .access_cb = gatt_svr_chr_access, .flags = BLE_GATT_CHR_F_READ | BLE_GATT_CHR_F_WRITE },
+            { .uuid = BLE_UUID16_DECLARE(CHR_RIGHT_THROTTLE_UUID), .access_cb = gatt_svr_chr_access, .flags = BLE_GATT_CHR_F_READ | BLE_GATT_CHR_F_WRITE },
+            { .uuid = BLE_UUID16_DECLARE(CHR_LEFT_JOY_UUID), .access_cb = gatt_svr_chr_access, .flags = BLE_GATT_CHR_F_READ | BLE_GATT_CHR_F_WRITE },
+            { .uuid = BLE_UUID16_DECLARE(CHR_RIGHT_JOY_UUID), .access_cb = gatt_svr_chr_access, .flags = BLE_GATT_CHR_F_READ | BLE_GATT_CHR_F_WRITE },
             { .uuid = BLE_UUID16_DECLARE(CHR_FALLEN_UUID), .access_cb = gatt_svr_chr_access, .flags = BLE_GATT_CHR_F_READ | BLE_GATT_CHR_F_NOTIFY, .val_handle = &s_fallen_val_handle },
+            { .uuid = BLE_UUID16_DECLARE(CHR_IS_RUNNING_UUID), .access_cb = gatt_svr_chr_access, .flags = BLE_GATT_CHR_F_READ | BLE_GATT_CHR_F_WRITE | BLE_GATT_CHR_F_NOTIFY, .val_handle = &s_is_running_val_handle },
             { .uuid = BLE_UUID16_DECLARE(CHR_ACTION_UUID), .access_cb = gatt_svr_chr_access, .flags = BLE_GATT_CHR_F_WRITE },
             { 0 }
         },
