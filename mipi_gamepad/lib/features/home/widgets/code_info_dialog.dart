@@ -71,7 +71,7 @@ class CodeInfoDialog extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Tải code ESP32/Arduino tại:',
+                    'Examples (Drive):',
                     style: TextStyle(
                       color: AppColors.textSecondary,
                       fontSize: 14,
@@ -79,33 +79,11 @@ class CodeInfoDialog extends StatelessWidget {
                   ),
                   SizedBox(height: 8),
                   SelectableText(
-                    'https://github.com/babynghe2003/MIPI_Robot',
+                    'https://drive.google.com/drive/folders/1U8I14EovIPmLqmYMUAZfNIr1vsU_YCQ_',
                     style: TextStyle(
                       color: AppColors.accent,
                       fontSize: 14,
                       fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                  SizedBox(height: 16),
-                  Text(
-                    'Data Format:',
-                    style: TextStyle(
-                      color: AppColors.textSecondary,
-                      fontSize: 14,
-                    ),
-                  ),
-                  SizedBox(height: 8),
-                  Text(
-                    'Classic (Serial) Compact Protocol:\n'
-                    '- Toggle: 1 char, case = state (e.g. M/m)\n'
-                    '- Analog: 1 uppercase char + 3 digits (000..200), where 000=-100, 100=0, 200=+100\n'
-                    '- Each command ends with \\n (newline)\n'
-                    'Mapping: M/m=Motor, V/v=Voice, P/p=Stand/Sit, D=Dance\n'
-                    'Analog: Txxx=Throttle, Rxxx=Turn, Xxxx/Yxxx=Left Joy, Zxx/Wxx=Right Joy',
-                    style: TextStyle(
-                      color: AppColors.textPrimary,
-                      fontSize: 12,
-                      fontFamily: 'monospace',
                     ),
                   ),
                 ],

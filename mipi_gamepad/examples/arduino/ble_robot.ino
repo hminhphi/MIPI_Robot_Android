@@ -1,7 +1,6 @@
 #include <BLEDevice.h>
 #include <BLEServer.h>
 #include <BLEUtils.h>
-#include <BLE2902.h>
 
 // --- UUID Definitions (16-bit) ---
 #define ROBOT_SVC_UUID              0x00FF
@@ -65,12 +64,13 @@ public:
   }
 
   void onWrite(BLECharacteristic *c) override {
-    std::string v = c->getValue();
-    if (v.size() != sizeof(float)) {
-      Serial.printf("WRITE %s invalid len=%d\n", _name, (int)v.size());
+    const uint8_t *data = c->getData();
+    size_t len = c->getLength();
+    if (len != sizeof(float)) {
+      Serial.printf("WRITE %s invalid len=%d\n", _name, (int)len);
       return;
     }
-    memcpy(_value, v.data(), sizeof(float));
+    memcpy(_value, data, sizeof(float));
     Serial.printf("WRITE %s: %.4f\n", _name, *_value);
   }
 
@@ -103,12 +103,13 @@ public:
   }
 
   void onWrite(BLECharacteristic *c) override {
-    std::string v = c->getValue();
-    if (v.size() != sizeof(pid_param_t)) {
-      Serial.printf("WRITE PID%d invalid len=%d\n", _index + 1, (int)v.size());
+    const uint8_t *data = c->getData();
+    size_t len = c->getLength();
+    if (len != sizeof(pid_param_t)) {
+      Serial.printf("WRITE PID%d invalid len=%d\n", _index + 1, (int)len);
       return;
     }
-    memcpy(&s_pid[_index], v.data(), sizeof(pid_param_t));
+    memcpy(&s_pid[_index], data, sizeof(pid_param_t));
     Serial.printf("WRITE PID%d: P=%.4f I=%.4f D=%.4f\n",
                   _index + 1, s_pid[_index].kp, s_pid[_index].ki, s_pid[_index].kd);
   }
@@ -119,32 +120,33 @@ private:
 
 class ActionCallback : public BLECharacteristicCallbacks {
   void onWrite(BLECharacteristic *c) override {
-    std::string v = c->getValue();
-    if (v.size() != sizeof(uint8_t)) {
-      Serial.printf("WRITE ACTION invalid len=%d\n", (int)v.size());
+    const uint8_t *data = c->getData();
+    size_t len = c->getLength();
+    if (len != sizeof(uint8_t)) {
+      Serial.printf("WRITE ACTION invalid len=%d\n", (int)len);
       return;
     }
-    uint8_t action = v[0];
+    uint8_t action = data[0];
     Serial.printf("WRITE ACTION: %u\n", action);
   }
 };
 
 static BLECharacteristic *addPidChar(BLEService *svc, uint16_t uuid, int idx) {
-  BLECharacteristic *c = svc->createCharacteristic(BLEUUID(uuid),
+  BLECharacteristic *c = svc->createCharacteristic(BLEUUID((uint16_t)uuid),
     BLECharacteristic::PROPERTY_READ | BLECharacteristic::PROPERTY_WRITE);
   c->setCallbacks(new PidCallback(idx));
   return c;
 }
 
 static BLECharacteristic *addRWFloat(BLEService *svc, uint16_t uuid, const char *name, float *value) {
-  BLECharacteristic *c = svc->createCharacteristic(BLEUUID(uuid),
+  BLECharacteristic *c = svc->createCharacteristic(BLEUUID((uint16_t)uuid),
     BLECharacteristic::PROPERTY_READ | BLECharacteristic::PROPERTY_WRITE);
   c->setCallbacks(new RWFloatCallback(name, value));
   return c;
 }
 
 static BLECharacteristic *addRFloat(BLEService *svc, uint16_t uuid, const char *name, float *value) {
-  BLECharacteristic *c = svc->createCharacteristic(BLEUUID(uuid),
+  BLECharacteristic *c = svc->createCharacteristic(BLEUUID((uint16_t)uuid),
     BLECharacteristic::PROPERTY_READ);
   c->setCallbacks(new RFloatCallback(name, value));
   return c;
@@ -157,7 +159,7 @@ void setup() {
   pServer = BLEDevice::createServer();
   pServer->setCallbacks(new ServerCallbacks());
 
-  BLEService *svc = pServer->createService(BLEUUID(ROBOT_SVC_UUID));
+  BLEService *svc = pServer->createService(BLEUUID((uint16_t)ROBOT_SVC_UUID));
 
   addPidChar(svc, CHR_PID1_UUID, 0);
   addPidChar(svc, CHR_PID2_UUID, 1);
@@ -173,11 +175,10 @@ void setup() {
   addRWFloat(svc, CHR_LEFT_LEG_UUID, "LEFT_LEG", &s_left_leg);
   addRWFloat(svc, CHR_RIGHT_LEG_UUID, "RIGHT_LEG", &s_right_leg);
 
-  pFallenChar = svc->createCharacteristic(BLEUUID(CHR_FALLEN_UUID),
+  pFallenChar = svc->createCharacteristic(BLEUUID((uint16_t)CHR_FALLEN_UUID),
     BLECharacteristic::PROPERTY_READ | BLECharacteristic::PROPERTY_NOTIFY);
-  pFallenChar->addDescriptor(new BLE2902());
 
-  BLECharacteristic *action = svc->createCharacteristic(BLEUUID(CHR_ACTION_UUID),
+  BLECharacteristic *action = svc->createCharacteristic(BLEUUID((uint16_t)CHR_ACTION_UUID),
     BLECharacteristic::PROPERTY_WRITE);
   action->setCallbacks(new ActionCallback());
 
