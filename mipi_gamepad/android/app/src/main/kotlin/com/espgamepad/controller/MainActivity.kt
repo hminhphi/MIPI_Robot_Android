@@ -1,4 +1,4 @@
-package com.example.mipi_gamepad
+package com.espgamepad.controller
 
 import io.flutter.embedding.android.FlutterActivity
 

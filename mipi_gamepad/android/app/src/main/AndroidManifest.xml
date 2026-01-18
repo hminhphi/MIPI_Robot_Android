@@ -13,7 +13,7 @@
     <uses-permission android:name="android.permission.BLUETOOTH_ADVERTISE" />
 
     <application
-        android:label="mipi_gamepad"
+        android:label="ESP Gamepad"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <!-- AdMob App ID (set per buildType via manifestPlaceholders) -->

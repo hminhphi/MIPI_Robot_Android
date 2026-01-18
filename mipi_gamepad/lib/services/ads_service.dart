@@ -15,7 +15,7 @@ class AdsService {
   // Debug uses Google-provided test ad unit ids.
   // Release uses your real ad unit ids.
   static const String _testInterstitialUnitIdAndroid = 'ca-app-pub-3940256099942544/1033173712';
-  static const String _prodInterstitialUnitIdAndroid = 'ca-app-pub-4789778710572732/2768141209';
+  static const String _prodInterstitialUnitIdAndroid = 'ca-app-pub-4789778710572732/2183679669';
 
   String get _interstitialUnitId {
     // Keep it simple: this repo is currently Android-focused.

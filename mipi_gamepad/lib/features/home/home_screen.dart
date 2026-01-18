@@ -31,6 +31,7 @@ class _HomeScreenState extends State<HomeScreen> {
   late final _RateLimitedSender<double> _rightThrottleSender;
   late final _RateLimitedSender<(double, double)> _leftJoySender;
   late final _RateLimitedSender<(double, double)> _rightJoySender;
+  late final _GlobalSendQueue _sendQueue;
 
   BluetoothManager? _manager;
   bool _wasConnected = false;
@@ -43,6 +44,9 @@ class _HomeScreenState extends State<HomeScreen> {
     _manager = context.read<BluetoothManager>();
     _wasConnected = _manager!.isConnected;
     _manager!.addListener(_onManagerChanged);
+
+    // Global queue to prevent congestion
+    _sendQueue = _GlobalSendQueue();
 
     Duration analogInterval() {
       final mode = _manager?.mode;
@@ -113,6 +117,7 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void dispose() {
     _manager?.removeListener(_onManagerChanged);
+    _sendQueue.dispose();
     _leftThrottleSender.dispose();
     _rightThrottleSender.dispose();
     _leftJoySender.dispose();
@@ -183,47 +188,49 @@ class _HomeScreenState extends State<HomeScreen> {
   void _sendLeftThrottle(double value) {
     if (!mounted) return;
     final manager = context.read<BluetoothManager>();
-    if (manager.mode == BluetoothMode.ble) {
-      manager.updateLeftThrottle(value);
-      return;
-    }
-
-    // Classic: Throttle
-    manager.sendClassicAnalog('T', value);
+    _sendQueue.enqueue(() {
+      if (manager.mode == BluetoothMode.ble) {
+        manager.updateLeftThrottle(value);
+      } else {
+        manager.sendClassicAnalog('T', value);
+      }
+    }, channel: 'leftThrottle');
   }
 
   void _sendRightThrottle(double value) {
     if (!mounted) return;
     final manager = context.read<BluetoothManager>();
-    if (manager.mode == BluetoothMode.ble) {
-      manager.updateRightThrottle(value);
-      return;
-    }
-
-    // Classic: Turn
-    manager.sendClassicAnalog('R', value);
+    _sendQueue.enqueue(() {
+      if (manager.mode == BluetoothMode.ble) {
+        manager.updateRightThrottle(value);
+      } else {
+        manager.sendClassicAnalog('R', value);
+      }
+    }, channel: 'rightThrottle');
   }
 
   void _sendLeftJoy((double, double) value) {
     if (!mounted) return;
     final manager = context.read<BluetoothManager>();
-    if (manager.mode == BluetoothMode.ble) {
-      manager.updateLeftJoy(value.$1, value.$2);
-    } else {
-      // Classic: Left joystick X/Y in one frame
-      manager.sendClassicJoystick('J', value.$1, value.$2);
-    }
+    _sendQueue.enqueue(() {
+      if (manager.mode == BluetoothMode.ble) {
+        manager.updateLeftJoy(value.$1, value.$2);
+      } else {
+        manager.sendClassicJoystick('J', value.$1, value.$2);
+      }
+    }, channel: 'leftJoy');
   }
 
   void _sendRightJoy((double, double) value) {
     if (!mounted) return;
     final manager = context.read<BluetoothManager>();
-    if (manager.mode == BluetoothMode.ble) {
-      manager.updateRightJoy(value.$1, value.$2);
-    } else {
-      // Classic: Right joystick X/Y in one frame
-      manager.sendClassicJoystick('K', value.$1, value.$2);
-    }
+    _sendQueue.enqueue(() {
+      if (manager.mode == BluetoothMode.ble) {
+        manager.updateRightJoy(value.$1, value.$2);
+      } else {
+        manager.sendClassicJoystick('K', value.$1, value.$2);
+      }
+    }, channel: 'rightJoy');
   }
 
   void _toggleStartStop() {
@@ -402,4 +409,52 @@ class _RateLimitedSender<T> {
     _pendingTimer = null;
     _pendingValue = null;
   }
+}
+
+class _GlobalSendQueue {
+  final _queue = <_QueuedMessage>[];
+  Timer? _processTimer;
+  bool _isProcessing = false;
+  static const _minInterval = Duration(milliseconds: 50);
+
+  void enqueue(void Function() sendFn, {required String channel}) {
+    // Remove old message from same channel (keep only latest)
+    _queue.removeWhere((msg) => msg.channel == channel);
+    _queue.add(_QueuedMessage(sendFn, channel));
+    _scheduleProcess();
+  }
+
+  void _scheduleProcess() {
+    if (_isProcessing || _queue.isEmpty) return;
+    _processTimer ??= Timer(_minInterval, _processNext);
+  }
+
+  void _processNext() {
+    _processTimer = null;
+    if (_queue.isEmpty) {
+      _isProcessing = false;
+      return;
+    }
+
+    _isProcessing = true;
+    final msg = _queue.removeAt(0);
+    msg.sendFn();
+
+    if (_queue.isNotEmpty) {
+      _processTimer = Timer(_minInterval, _processNext);
+    } else {
+      _isProcessing = false;
+    }
+  }
+
+  void dispose() {
+    _processTimer?.cancel();
+    _queue.clear();
+  }
+}
+
+class _QueuedMessage {
+  final void Function() sendFn;
+  final String channel;
+  _QueuedMessage(this.sendFn, this.channel);
 }
